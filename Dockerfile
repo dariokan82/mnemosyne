@@ -37,7 +37,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends gosu \
 RUN useradd --create-home --uid 1000 --shell /usr/sbin/nologin mnemosyne
 
 COPY --from=builder /build/dist/*.whl /tmp/
-RUN pip install --no-cache-dir "$(ls /tmp/*.whl)[embeddings,mcp,sync]" "anthropic>=0.40" \
+# anthropic is capped below 2 (2026-11-07): 2.x sends the key as
+# "Authorization: Bearer" instead of x-api-key, and claude-shim only reads
+# x-api-key, so an unpinned rebuild 401s every sleep cycle. Caught in the
+# rehearsal before the 4.0.x switch. Same lesson as the mcp<2 cap (d7e586b).
+RUN pip install --no-cache-dir "$(ls /tmp/*.whl)[embeddings,mcp,sync]" "anthropic>=1.8,<2" \
     && rm -rf /tmp/*.whl
 
 # MNEMOSYNE_DATA_DIR only governs the sqlite db; the fastembed ONNX cache
