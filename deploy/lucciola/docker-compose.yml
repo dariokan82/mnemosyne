@@ -38,6 +38,13 @@ services:
       - MNEMOSYNE_MCP_TOKEN=${API_TOKEN:?API_TOKEN must be set in /srv/mnemosyne/.env}
       - MNEMOSYNE_MCP_PUBLIC_URL=${MNEMOSYNE_MCP_PUBLIC_URL:?}
       - MNEMOSYNE_DEFAULT_EXTRACT_ENTITIES=true
+      # Sleep's model-refresh proposals off (2026-11-07, upstream review): 922 of
+      # 1,607 working rows were proposals at ~0.81 importance, outranking
+      # curated memories in recall, and none was ever applied in 169 runs.
+      # Env-only switch (model_refresh.sleep_model_refresh_enabled); config.yaml's
+      # sleep_model_refresh_enabled key is not read by it. Set on both services
+      # because auto-sleep can also run inside the server.
+      - MNEMOSYNE_SLEEP_MODEL_REFRESH_ENABLED=false
       - PUID=1000
       - PGID=1000
     command: ["--transport", "sse", "--host", "0.0.0.0", "--port", "8181"]
@@ -62,6 +69,7 @@ services:
       - MNEMOSYNE_DATA_DIR=/data
       - MNEMOSYNE_VEC_TYPE=int8
       - MNEMOSYNE_SLEEP_INTERVAL_SECONDS=21600
+      - MNEMOSYNE_SLEEP_MODEL_REFRESH_ENABLED=false
       - MNEMOSYNE_LLM_ENABLED=true
       # Consolidation runs on D's Claude subscription, not the API (2026-09-26):
       # the SDK talks to claude-shim on the host (deploy/lucciola/claude_shim.py),

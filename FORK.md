@@ -1,0 +1,51 @@
+# dariokan82/mnemosyne: how this fork differs from upstream
+
+Upstream: <https://github.com/mnemosyne-oss/mnemosyne>. This file is the single place that lists where we diverge, and why. Update it whenever the drift changes.
+
+**Deployed branch:** `merge/upstream-4.0.x`, running on lucciola (Debian 13, Docker) since 2026-11-07. **Upstream base:** `main` at `ead261c` (2026-11-06, PR #1315). That is past the `4.0.0` tag, and was chosen deliberately: most of the SQLite write-lock fixes (#1324, #1323, #1311, #1314) are not in a release yet. Before that, the deployed branch was `merge/upstream-v4` on `v4.0.0b3`.
+
+`main` on this fork is the old v3.15.1 line from Trevor. **Nothing runs it.** Don't read it as current.
+
+Full review that led to this state: `ops/mnemosyne/upstream-review-2026-11.md` in the private CLAIRE repo.
+
+## Code differences (things upstream does differently at runtime)
+
+| where | what we changed | why | could go upstream? |
+|---|---|---|---|
+| `mnemosyne/mcp_oauth.py` (new), `mcp_server.py` `_build_sse_app` | An OAuth 2.1 PKCE shim on the SSE server. The /authorize "password" is `MNEMOSYNE_MCP_TOKEN`, and the access token handed back is that same token. `/sse` and `/messages/` are nested in a sub-app so the OAuth routes sit outside the bearer gate. | claude.ai and Claude Desktop only connect to OAuth remote connectors. SSE only; Streamable HTTP has no shim. | Possibly, as an opt-in |
+| `mcp_tools.py` `_resolve_default_extract_entities` | `MNEMOSYNE_DEFAULT_EXTRACT_ENTITIES` makes regex entity extraction the default for MCP `remember`. LLM `extract` stays off. | Cheap (regex + Levenshtein) and feeds the entity graph. | Yes |
+| `mcp_tools.py` `_handle_graph_link` | Refuses an edge if either endpoint is not a live working or episodic memory in the bank. Returns `missing_ids`. Opt out with `MNEMOSYNE_GRAPH_LINK_ALLOW_UNKNOWN=1`. | Upstream writes any string, and no tool can delete an edge. Edges to `PLACEHOLDER` happened twice (2026-09-29, 2026-10-14). Test: `tests/test_fork_graph_link_guard.py`. | Yes |
+| `core/local_llm.py` llama-cpp / ctransformers loaders | Catch `OSError`/`RuntimeError` as well as `ImportError`. | A dlopen failure escaped `llm_available()` and aborted `sleep()` mid-batch, orphaning claimed rows. | Yes |
+| `tests/test_mcp_server.py`, `tests/test_s1_mcp_sse_auth.py` | Two tests adapted to the nested SSE app. | Follows from the OAuth shim. | n/a |
+
+## Build and deploy differences
+
+- **`Dockerfile`:** builds a wheel from this source (multistage), installs `[embeddings,mcp,sync]` plus `anthropic`, and deliberately leaves out the local-LLM extras. It adds gosu and runs `deploy/synology/entrypoint.sh`. Its healthcheck is a socket probe: upstream's probe cold-loads the embedding model and can never pass inside its 5 s timeout. Upstream's image installs from PyPI.
+- **`deploy/synology/entrypoint.sh`:** reconciles PUID/PGID at start. Its `sleep-loop` mode drives periodic consolidation from a second container. It calls `sleep_all_sessions()`, because every MCP write is tagged `mcp_<bank>`, so session-scoped sleep consolidates nothing and the 168 h trim then deletes unconsolidated rows.
+- **`deploy/synology/claude_sleep.py`:** registers a host LLM backend (`CallableLLMBackend`) that summarises through the Anthropic SDK. It drops `temperature`, which Claude Opus 5 rejects, floors the timeout at 120 s, and preflights so it never silently falls back to the local GGUF.
+- **`deploy/lucciola/`:** the production compose (mcp + sleep + cloudflared), 6-hourly online backups through SQLite's backup API (`backup.py`, systemd timer, Syncthing to Trevor, 60-day copy on the internal HDD), and `claude_shim.py` (a host service that answers the Anthropic API shape with headless `claude -p`, so sleep runs on the subscription).
+- **`docker-compose.yml` (root), `deploy/synology/README.md`:** the retired Trevor/Portainer stack, kept only as a documented rollback.
+
+## Configuration choices that differ from upstream defaults
+
+Set in `deploy/lucciola/docker-compose.yml` or `/srv/mnemosyne/data/config.yaml`.
+
+- `MNEMOSYNE_SLEEP_MODEL_REFRESH_ENABLED=false` (since 2026-11-07). Proposals had grown to 57% of working memory at about 0.81 importance and were never applied. Upstream now caps new proposal importance at 0.5 (#506). We also turned generation off, and capped the existing rows to 0.5 at the upgrade.
+- `MNEMOSYNE_LLM_ENABLED=false` on the server, `true` only on the sleep container, through the host backend.
+- `MNEMOSYNE_VEC_TYPE=int8`.
+- Things we never use: `MNEMOSYNE_POLYPHONIC_RECALL` stays off until it is re-measured on post-4.0.0 code. MCP `extract=True` is never passed: since #840 it also writes `kg` triples, and the recall path doesn't read triples. Triples are never written by hand either.
+
+## Upstream behaviour we took on at the 2026-11-07 merge, knowingly
+
+- New sleep summaries enter at tier 3 (0.25× ranking weight). `MNEMOSYNE_CONSOLIDATION_TIER=1` reverts this.
+- MCP `remember` defaults scope to `global` (#653).
+- The regex `memoria_kg` writer is now opt-in (`MNEMOSYNE_REGEX_KG`). We leave it off.
+- MCP `CallToolResult.is_error` is now set whenever a result carries `error`.
+
+## Known gaps, upstream and ours
+
+- No MCP tool deletes a graph edge, and the delete cascade never touches `graph_edges`. On 2026-11-07, 22 user edges pointed at memories that no longer exist. They are harmless to recall and were left in place.
+
+## Merging upstream again
+
+Merge, don't rebase or cherry-pick. Our delta is small and mostly sits outside upstream's code. The only conflict at the 2026-11-07 merge was a comment in `pyproject.toml`. Before switching, run `tests/test_mcp_server.py`, `tests/test_s1_mcp_sse_auth.py`, `tests/test_local_llm.py`, `tests/test_fork_graph_link_guard.py` and the concurrency/sleep tests. Then rehearse the image on a copy of the data on a spare port.
