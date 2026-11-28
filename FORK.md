@@ -2,9 +2,7 @@
 
 Upstream: <https://github.com/mnemosyne-oss/mnemosyne>. This file is the single place that lists where we diverge, and why. Update it whenever the drift changes.
 
-**Deployed branch:** `merge/upstream-4.0.x`, running on lucciola (Debian 13, Docker) since 2026-11-07, upstream base `main` at `ead261c` (2026-11-06, PR #1315, past `4.0.0`). Before that, `merge/upstream-v4` on `v4.0.0b3`.
-
-**Next branch, rehearsed, not deployed:** `merge/upstream-4.2.x` (2026-11-28), upstream base `main` at `353214c` (2026-11-28, PR #1411), package version 4.2.0. Image tag `mnemosyne-mcp:4.2.x`. Rehearsal record: `ops/mnemosyne/upstream-review-2026-11b.md` in CLAIRE. When it goes live, this paragraph becomes the one above.
+**Deployed branch:** `merge/upstream-4.2.x`, running on lucciola (Debian 13, Docker) since 2026-11-28, upstream base `main` at `353214c` (2026-11-28, PR #1411), package version 4.2.0. Rehearsal and switch record: `ops/mnemosyne/upstream-review-2026-11b.md` in CLAIRE. Rollback: image `mnemosyne-mcp:4.0.x-rollback` with branch `merge/upstream-4.0.x` (upstream `ead261c`, live 2026-11-07 to 2026-11-28). Before that, `merge/upstream-v4` on `v4.0.0b3`.
 
 `main` on this fork is the old v3.15.1 line from Trevor. **Nothing runs it.** Don't read it as current.
 
