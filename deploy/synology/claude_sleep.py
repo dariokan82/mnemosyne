@@ -112,6 +112,18 @@ def main():
     from mnemosyne.core import local_llm
     from mnemosyne.core.memory import reclaim_orphans, sleep_all_sessions
 
+    # Since upstream #1418 (4.2), the opt-in is read with config.yaml beating
+    # env, and our /data/config.yaml was seeded long ago with
+    # host_llm_enabled: false. The env check above would then pass while the
+    # module stays disabled, and llm_available() would fall through to the
+    # local GGUF path (the 2026-08-05 wedge). This script IS the host
+    # registrant, so it owns the switch. Caught in the 4.2 rehearsal,
+    # 2026-11-28. The module reads the flag at call time, so this sticks.
+    if not local_llm.HOST_LLM_ENABLED:
+        print("host_llm_enabled is false in config.yaml; enabling it for this "
+              "run (claude_sleep registered the backend)", flush=True)
+        local_llm.HOST_LLM_ENABLED = True
+
     if not local_llm.llm_available():
         sys.exit("llm_available() is False -- the host backend did not register.")
 
