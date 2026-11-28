@@ -17,3 +17,11 @@ assets
 !README.md
 !CHANGELOG.md
 !.dockerignore
+# Carried from upstream's allowlist (2026-11-28): secrets and live data never
+# enter the build context, even if one is ever left in the tree.
+**/.env
+**/.env.*
+**/*.db
+**/*.sqlite*
+**/*.pem
+**/*.key

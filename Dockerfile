@@ -1,6 +1,6 @@
 # Mnemosyne MCP Server: build-from-source image for dariokan82/mnemosyne
 #
-# Builds the wheel from this fork (upstream mnemosyne-oss/mnemosyne main@ead261c, past 4.0.0;
+# Builds the wheel from this fork (upstream mnemosyne-oss/mnemosyne main@353214c, 4.2.0;
 # plus the fork's deploy changes) instead of the floating PyPI package.
 # Target host: lucciola (Debian 13, x86_64), where mnemosyne moves off Trevor
 # (decided 2026-09-25). Also still fine on Trevor's 3.10 kernel: the base is
@@ -37,12 +37,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends gosu \
 RUN useradd --create-home --uid 1000 --shell /usr/sbin/nologin mnemosyne
 
 COPY --from=builder /build/dist/*.whl /tmp/
+# Constrain every third-party dep to upstream's tested Linux/3.11 lock
+# (deploy/docker/requirements.lock, carried 2026-11-28 at the 4.2 merge).
+# Upstream dropped the onnxruntime <1.29 cap in 4.2, so without the lock a
+# rebuild floats to whatever is newest: the third floating-dep trap after
+# mcp<2 and anthropic<2. anthropic is not in the lock; it keeps its own pin.
+COPY deploy/docker/requirements.lock /tmp/requirements.lock
 # anthropic is capped below 2 (2026-11-07): 2.x sends the key as
 # "Authorization: Bearer" instead of x-api-key, and claude-shim only reads
 # x-api-key, so an unpinned rebuild 401s every sleep cycle. Caught in the
 # rehearsal before the 4.0.x switch. Same lesson as the mcp<2 cap (d7e586b).
-RUN pip install --no-cache-dir "$(ls /tmp/*.whl)[embeddings,mcp,sync]" "anthropic>=1.8,<2" \
-    && rm -rf /tmp/*.whl
+RUN pip install --no-cache-dir -c /tmp/requirements.lock "$(ls /tmp/*.whl)[embeddings,mcp,sync]" "anthropic>=1.8,<2" \
+    && rm -rf /tmp/*.whl /tmp/requirements.lock
 
 # MNEMOSYNE_DATA_DIR only governs the sqlite db; the fastembed ONNX cache
 # lives under ~/.hermes. HOME inside the volume keeps it across recreates.
