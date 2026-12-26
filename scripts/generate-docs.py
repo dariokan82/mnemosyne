@@ -338,6 +338,7 @@ CONFIG_DESCRIPTIONS = {
     "reflect_disabled_for_cron": "Skip reflection when running in a cron context.",
     "reflect_max_calls_per_session": "Maximum reflection passes per session.",
     "skip_contexts": "Comma separated host context names that should not write memories.",
+    "read_only_contexts": "Comma separated host context names where Mnemosyne allows recall and prefetch but blocks writes and consolidation.",
 
     # Prefetch and turn limits
     "prefetch_content_chars": "Truncate prefetched memory content to this many characters. `0` disables truncation.",
@@ -395,7 +396,7 @@ EFFECTIVE_DEFAULT_PROSE = {
     "vec_weight": "Recall weights resolve as `config.yaml > MNEMOSYNE_*_WEIGHT > defaults` at request time.",
     "fts_weight": "Recall weights resolve as `config.yaml > MNEMOSYNE_*_WEIGHT > defaults` at request time.",
     "importance_weight": "Recall weights resolve as `config.yaml > MNEMOSYNE_*_WEIGHT > defaults` at request time.",
-    "llm_enabled": "Note the direction: `config.py` declares this off while the module defaults it on.",
+    "llm_enabled": "The YAML default is off. The runtime environment resolver defaults to on.",
     "prefetch_content_chars": "Zero disables truncation, but a zero can still fall back to a profile limit downstream -- `0` is not always unlimited.",
     "sync_turn_user_limit": "Per-message characters, not turns: caps user content per sync turn (500 chars).",
     "sync_turn_assistant_limit": "Per-message characters, not turns: caps assistant content per sync turn (800 chars).",

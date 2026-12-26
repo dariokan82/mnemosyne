@@ -167,6 +167,7 @@ ENV_VAR_MAP: Dict[str, str] = {
     "reflect_disabled_for_cron": "MNEMOSYNE_REFLECT_DISABLED_FOR_CRON",
     "reflect_max_calls_per_session": "MNEMOSYNE_REFLECT_MAX_CALLS_PER_SESSION",
     "skip_contexts": "MNEMOSYNE_SKIP_CONTEXTS",
+    "read_only_contexts": "MNEMOSYNE_READ_ONLY_CONTEXTS",
     "prefetch_content_chars": "MNEMOSYNE_PREFETCH_CONTENT_CHARS",
     "sync_turn_user_limit": "MNEMOSYNE_SYNC_TURN_USER_LIMIT",
     "sync_turn_assistant_limit": "MNEMOSYNE_SYNC_TURN_ASSISTANT_LIMIT",
@@ -315,6 +316,7 @@ DEFAULTS: Dict[str, Any] = {
     "reflect_disabled_for_cron": True,
     "reflect_max_calls_per_session": 3,
     "skip_contexts": "cron,flush,subagent,background,skill_loop",
+    "read_only_contexts": "",
     "prefetch_content_chars": 2000,
     "sync_turn_user_limit": 10,
     "sync_turn_assistant_limit": 10,
@@ -876,6 +878,11 @@ def peek_bool(key: str, default: bool = False) -> bool:
     if isinstance(val, bool):
         return val
     return str(val).strip().lower() in ("1", "true", "yes", "on")
+
+
+def resolve_llm_enabled() -> bool:
+    """Read the global LLM switch without loading or configuring a backend."""
+    return os.environ.get("MNEMOSYNE_LLM_ENABLED", "true").lower() in ("1", "true", "yes")
 
 
 def get_int(key: str, default: int = 0) -> int:
