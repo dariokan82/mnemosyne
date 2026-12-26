@@ -2,7 +2,7 @@
 
 Upstream: <https://github.com/mnemosyne-oss/mnemosyne>. This file is the single place that lists where we diverge, and why. Update it whenever the drift changes.
 
-**Deployed branch:** `merge/upstream-4.2.x`, running on lucciola (Debian 13, Docker) since 2026-11-28, upstream base `main` at `353214c` (2026-11-28, PR #1411), package version 4.2.0. Rehearsal and switch record: `ops/mnemosyne/upstream-review-2026-11b.md` in CLAIRE. Rollback: image `mnemosyne-mcp:4.0.x-rollback` with branch `merge/upstream-4.0.x` (upstream `ead261c`, live 2026-11-07 to 2026-11-28). Before that, `merge/upstream-v4` on `v4.0.0b3`.
+**Deployed branch:** `merge/upstream-2026-12`, upstream base `main` at `27b9593a` (2026-12-26, 34 commits after tag v4.2.5), package version string 4.2.5. Rehearsal and switch record: `ops/mnemosyne/upstream-review-2026-12.md` in CLAIRE. Rollback: image `mnemosyne-mcp:4.2.x-rollback` with branch `merge/upstream-4.2.x` (upstream `353214c`, live 2026-11-28 to 2026-12-26), **and `deploy/lucciola/undo_cjk_fts.py` first**: see "Rolling back" below. Before that, `merge/upstream-4.0.x` (`ead261c`, from 2026-11-07) and `merge/upstream-v4` on `v4.0.0b3`.
 
 `main` on this fork is the old v3.15.1 line from Trevor. **Nothing runs it.** Don't read it as current.
 
@@ -54,10 +54,27 @@ Set in `deploy/lucciola/docker-compose.yml` or `/srv/mnemosyne/data/config.yaml`
 - `sleep_all_sessions` reclaims orphaned claims itself (#1322); `claude_sleep.py`'s own `reclaim_orphans` call is now belt and braces.
 - A per-call `bank` no longer becomes the process default (#1358); `vec_working` is no longer scanned on every `BeamMemory` init (#1404).
 
+## Upstream behaviour we take on at the 2026-12 merge, knowingly
+
+- **The full-text index is migrated on first open** (#1402). The six FTS triggers now call `cjk_bigram()`, a Python function registered per connection, and both indexes are rebuilt once. Memory rows are not touched. Two consequences: an older image can no longer write to the file (see "Rolling back"), and **a plain `sqlite3` client can no longer insert or edit the text of memories, or delete episodic ones** ("no such function: cjk_bigram"). Reading, and updates that leave `content` alone, still work. By-hand SQL on those tables must run inside the image through mnemosyne's own connection. Gain: searches in kanji find more.
+- **`mnemosyne_recall` takes `from_date`, `to_date` and `source`** (#1448). Dates are when the memory was written; source is an exact match.
+- **Forget really erases** (#1441): `secure_delete`, index compaction and a WAL checkpoint. Text forgotten before this merge can still sit in free pages until a one-time `VACUUM`; not run.
+- **Sleep groups by (source, scope)** (#1432), so session rows no longer leak into global summaries. All our writes are global.
+- **Invalidating a memory retires a summary made only from it** (#1424).
+- **Embedding calls are serialised** (#1544): concurrent searches queue instead of possibly hanging.
+- `llm_base_url`, `llm_model` and `llm_api_key` moved to config.yaml-over-env (#1443). All three are empty in ours, so env still decides.
+- The conflict resolver changes (#1553, #1557) sit behind `llm_conflict_detection`, which is off here.
+
+## Rolling back across the 2026-12 merge
+
+1. Stop `mnemosyne-mcp` and `mnemosyne-sleep`.
+2. Run `deploy/lucciola/undo_cjk_fts.py` (command in its docstring). It restores the 4.2.0 triggers, rebuilds the indexes, keeps every memory written since. Rehearsed 2026-12-26: without it the old image reads but every write fails; with it, remember, recall and forget all work.
+3. Retag `4.2.x-rollback` as `lucciola`, check out `merge/upstream-4.2.x`, `up -d --no-build`.
+
 ## Known gaps, upstream and ours
 
 - No MCP tool deletes a graph edge, and the delete cascade never touches `graph_edges`. On 2026-11-07, 22 user edges pointed at memories that no longer exist. They are harmless to recall and were left in place.
 
 ## Merging upstream again
 
-Merge, don't rebase or cherry-pick. Our delta is small and mostly sits outside upstream's code. The only conflict at the 2026-11-07 merge was a comment in `pyproject.toml`; at 4.2 it was the three Docker files, resolved to ours. After any merge, grep upstream for settings that moved from env to `config.peek`: `config.yaml` beats env, and ours is old. Before switching, run `tests/test_mcp_server.py`, `tests/test_s1_mcp_sse_auth.py`, `tests/test_local_llm.py`, `tests/test_fork_graph_link_guard.py` and the concurrency/sleep tests. Then rehearse the image on a copy of the data on a spare port, including one real sleep (forced) through claude-shim.
+Merge, don't rebase or cherry-pick. Our delta is small and mostly sits outside upstream's code. The only conflict at the 2026-11-07 merge was a comment in `pyproject.toml`; at 4.2 it was the three Docker files, resolved to ours; at 2026-12 there was none. After any merge, grep upstream for settings that moved from env to `config.peek`: `config.yaml` beats env, and ours is old. Before switching, run `tests/test_mcp_server.py`, `tests/test_s1_mcp_sse_auth.py`, `tests/test_local_llm.py`, `tests/test_fork_graph_link_guard.py` and the concurrency/sleep tests. Then rehearse the image on a copy of the data on a spare port, including one real sleep (forced) through claude-shim. Diff `sqlite_master` before and after the new image opens the copy: a changed trigger or table decides whether the old image is still a rollback.
