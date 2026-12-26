@@ -1,6 +1,6 @@
 # Mnemosyne MCP Server: build-from-source image for dariokan82/mnemosyne
 #
-# Builds the wheel from this fork (upstream mnemosyne-oss/mnemosyne main@353214c, 4.2.0;
+# Builds the wheel from this fork (upstream mnemosyne-oss/mnemosyne main@27b9593a, 4.2.5+34;
 # plus the fork's deploy changes) instead of the floating PyPI package.
 # Target host: lucciola (Debian 13, x86_64), where mnemosyne moves off Trevor
 # (decided 2026-09-25). Also still fine on Trevor's 3.10 kernel: the base is
